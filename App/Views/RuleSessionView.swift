@@ -35,9 +35,9 @@ struct RuleSessionView: View {
                 let question = questions[progress.index]
                 ChoiceGrid(options: question.options.map(\.title), answer: question.answer, chosen: $progress.chosen, isFrench: false)
                 NextButton(isEnabled: progress.chosen != nil) {
-                    progress.next(answer: question.answer) {
+                    progress.next(answer: question.answer) { chosen in
                         Mistake(marked: nil, plain: question.options[question.answer].title, isFrench: false,
-                                answered: progress.chosen.map { question.options[$0].title } ?? "")
+                                answered: question.options[chosen].title)
                     }
                 }
             }
@@ -62,8 +62,8 @@ struct RuleSessionView: View {
                             .environment(\.locale, Locale(identifier: "fr"))
                             .accessibilityIdentifier("rule-phrase")
                         if progress.chosen != nil, read.allSatisfy(\.isKnown) { IPAText(ipa: read.ipa, size: 15) }
-                        Text(question.ru).foregroundStyle(Theme.t2)
                         if let chosen = progress.chosen {
+                            Text(question.ru).foregroundStyle(Theme.t2)
                             Verdict(isRight: chosen == question.answer)
                             if chosen != question.answer { Text(rule.title).font(Theme.headline) }
                             Text(rule.summary.isEmpty ? "Урок \(rule.lesson)" : rule.summary).font(Theme.subhead).foregroundStyle(Theme.t2)

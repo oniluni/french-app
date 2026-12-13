@@ -188,8 +188,6 @@ public struct DrillQuestion: Equatable, Sendable {
     public let wordClass: WordClass
     /// What the learner has to do, in Russian: «Выберите форму глагола».
     public let instruction: String
-    /// Verb: the pronoun before the blank, marked. Noun or adjective: the base word, plain.
-    public let prompt: String
     /// What is asked, in Russian: «мы · Présent», «женский, мн. ч.».
     public let task: String
     /// Plain spellings; a verb's options come without the pronoun, which would give the answer away.
@@ -209,24 +207,28 @@ public enum Drill {
         var candidates: [DrillQuestion] = []
         for paradigm in paradigms {
             let isVerb = paradigm.wordClass == .verb
-            let everyVerbForm = paradigm.sets.flatMap(\.forms).map(\.bodyPlain)
+            let allForms = paradigm.sets.flatMap(\.forms)
+            let spellings = allForms.map { isVerb ? $0.bodyPlain : $0.plain }
             for set in paradigm.sets where !isVerb || tense == nil || set.name == tense {
+                let sameSet = set.forms.map { isVerb ? $0.bodyPlain : $0.plain }
                 for form in set.forms {
                     let right = isVerb ? form.bodyPlain : form.plain
-                    // A form identical to the word itself is no question.
-                    if !isVerb, right == paradigm.lemma { continue }
-                    let sameSet = set.forms.map { isVerb ? $0.bodyPlain : $0.plain }
-                    var wrong = unique((sameSet + (isVerb ? everyVerbForm : [])).filter { $0 != right })
+                    // Feminine and plural agreement can leave the spelling unchanged (rouge, gris).
+                    if paradigm.wordClass == .adjective, form.cell == 0 { continue }
+                    // Contrast tense at the same person, then person in the same tense.
+                    // For nouns contrast gender or number while keeping the requested article.
+                    var near = allForms.indices.filter { allForms[$0].cell == form.cell }.map { spellings[$0] }
+                    if paradigm.wordClass == .noun,
+                       let other = set.forms.first(where: { $0.bodyPlain != form.bodyPlain }) {
+                        near.append(form.leadPlain + other.bodyPlain)
+                    }
+                    let wrong = unique(near + sameSet.shuffled(using: &generator) + spellings).filter { $0 != right }
                     guard !wrong.isEmpty else { continue }
-                    // Forms of the same tense are the closest distractors: keep them, fill up with the rest.
-                    let near = unique(sameSet.filter { $0 != right }).shuffled(using: &generator)
-                    wrong = near + wrong.filter { !near.contains($0) }.shuffled(using: &generator)
                     let options = ([right] + wrong.prefix(3)).shuffled(using: &generator)
                     let label = paradigm.wordClass.cellLabels[form.cell]
                     candidates.append(DrillQuestion(
                         lemma: paradigm.lemma, wordClass: paradigm.wordClass,
                         instruction: Drill.instruction(for: paradigm.wordClass),
-                        prompt: isVerb ? form.lead : paradigm.lemma,
                         // A noun of two genders says which one is asked: «женский род, определённый, ед. ч.».
                         task: isVerb ? "\(label) · \(set.name)" : paradigm.sets.count > 1 ? "\(set.name.lowercased()), \(label)" : label,
                         options: options, answer: options.firstIndex(of: right) ?? 0, solution: form))
@@ -260,27 +262,28 @@ extension Grammar {
         var questions: [DrillQuestion] = []
         for lemma in nouns.shuffled(using: &generator) {
             if let count, questions.count >= count { break }
-            if let question = genderQuestion(lemma) { questions.append(question) }
+            if let question = genderQuestion(lemma, using: &generator) { questions.append(question) }
         }
         return questions
     }
 
     /// Nil for a noun of both genders («élève», «enfant»): it takes either article.
-    func genderQuestion(_ lemma: String) -> DrillQuestion? {
+    private func genderQuestion<Generator: RandomNumberGenerator>(_ lemma: String, using generator: inout Generator) -> DrillQuestion? {
         guard let (spelling, forms) = lexicon.forms(of: lemma, as: .noun) else { return nil }
         let singular = Set(forms.filter { $0.text == spelling && $0.number != "p" }.map(\.gender))
         let plural = Set(forms.filter { $0.number == "p" }.map(\.gender))
         // Lexique leaves the singular of some feminine nouns ungendered («maison», plural f); an
         // ungendered singular with any other plural is a noun of both genders.
         let gender: String? = singular == ["m"] ? "m" : singular == ["f"] || (singular == [""] && plural == ["f"]) ? "f" : nil
-        guard let gender,
+        guard gender != nil,
               let paradigm = paradigm(lemma: spelling, as: .noun),
               // The indefinite singular: «une famille» is what is shown once answered.
               let solution = paradigm.sets.flatMap(\.forms).first(where: { $0.cell == 2 && $0.bodyPlain == spelling })
         else { return nil }
+        let options = ["un \(spelling)", "une \(spelling)"].shuffled(using: &generator)
         return DrillQuestion(
             lemma: spelling, wordClass: .noun, instruction: "Какого рода это слово? Выберите артикль",
-            prompt: spelling, task: "мужской или женский род", options: ["un \(spelling)", "une \(spelling)"],
-            answer: gender == "f" ? 1 : 0, solution: solution)
+            task: "мужской или женский род", options: options,
+            answer: options[0] == solution.plain ? 0 : 1, solution: solution)
     }
 }

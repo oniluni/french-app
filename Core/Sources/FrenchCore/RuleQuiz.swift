@@ -18,6 +18,14 @@ extension Rule {
     /// Whether the rules practice asks the rule: the answer shows the words it applies to. Notes
     /// have no trigger, and a rule about the phrase as a whole has no words of its own.
     public var isAsked: Bool { trigger?.namesWords ?? false }
+
+    // Group related lesson headings even when the Russian ending varies.
+    private static let topics = ["артикл", "местоим", "прилагательн", "глагол", "вопрос", "предлог",
+                                 "лицо", "числительн", "отрицан", "звук"]
+    fileprivate var quizTopic: String {
+        let heading = title.lowercased()
+        return Self.topics.first(where: { heading.contains($0) }) ?? kind
+    }
 }
 
 extension Content {
@@ -27,7 +35,7 @@ extension Content {
     ///
     /// Only rules that are asked (`Rule.isAsked`) take part. The answer is the rule of `rules` asked
     /// least so far, so a rule found in almost every sentence («Звук [e]») does not crowd out the
-    /// rest. Distractors come from `rules` first, then from the other lessons.
+    /// rest. Prefer distractors of the same kind, even in a single-lesson session.
     /// Throws when the bundled examples are broken.
     public func ruleQuestions<Generator: RandomNumberGenerator>(
         on rules: [Rule], reader: Reader, examples: Examples, count: Int? = nil, using generator: inout Generator
@@ -36,6 +44,8 @@ extension Content {
         let poolIDs = Set(pool.map(\.id))
         let ruleLessons = Set(pool.map(\.lesson))
         let others = lessons.flatMap(\.rules).filter { $0.isAsked && !poolIDs.contains($0.id) }
+        let byKind = Dictionary(grouping: pool + others, by: \.kind)
+        let byTopic = Dictionary(grouping: pool + others, by: \.quizTopic)
         let grammar = Grammar(lexicon: reader.lexicon)
         // "les élèves" → "élève": examples are kept by lemma.
         let lemmas = Set(lessons.filter { ruleLessons.contains($0.id) }.flatMap(\.words).map { word in
@@ -56,9 +66,14 @@ extension Content {
             // A distractor must not apply, nor share a title with a rule that does: two lessons
             // both have «Определённый артикль».
             var titles = Set(found.map(\.rule.title))
-            let wrong = (pool.shuffled(using: &generator) + others.shuffled(using: &generator))
-                .filter { titles.insert($0.title).inserted }
-                .prefix(3)
+            var wrong: [Rule] = []
+            for group in [byTopic[hit.rule.quizTopic] ?? [], byKind[hit.rule.kind] ?? [], pool, others] {
+                for rule in group.shuffled(using: &generator) where titles.insert(rule.title).inserted {
+                    wrong.append(rule)
+                    if wrong.count == 3 { break }
+                }
+                if wrong.count == 3 { break }
+            }
             guard wrong.count == 3 else { continue }
             let options = ([hit.rule] + wrong).shuffled(using: &generator)
             asked[hit.rule.id, default: 0] += 1

@@ -111,8 +111,29 @@ public struct Word: Codable, Hashable, Sendable {
     /// Whether the word deserves a vocabulary card. Proper names (people, cities, countries) and
     /// articles on their own stay in the lesson text and lists but are not cards.
     public var isCardWord: Bool {
-        if group == "Имена собственные" { return false }
+        guard !ru.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              group != "Имена собственные" else { return false }
         return !Self.standaloneArticles.contains(fr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
+
+    /// Hide pronunciation flags, Russian labels and noun articles. Keep fixed expressions intact.
+    public var frenchPrompt: String {
+        let plain = fr.replacingOccurrences(of: #"\s*\([^)]*[А-Яа-яЁё][^)]*\)|\*"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard group == "Существительные" else { return plain }
+        let article = #"(^|, |\()(?:(?:le|la|les|un|une|des) (?:\((?:le|la|un|une)\) )?|l['’])"#
+        return plain.replacingOccurrences(of: article, with: "$1", options: [.regularExpression, .caseInsensitive])
+    }
+
+    /// Only the meaning belongs on the reverse prompt. Examples and usage notes stay on the back.
+    public var russianPrompt: String? {
+        let meaning = ru
+            .replacingOccurrences(of: #"\s*\([^)]*\)|^\s*1\)\s*|(?:qn,? |qch )+"#, with: "", options: .regularExpression)
+            .prefix { $0 != ":" && $0 != ";" && $0 != "[" && $0 != "—" &&
+                (!$0.isLetter || ("А"..."я").contains($0) || $0 == "ё" || $0 == "Ё") }
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;—-/")))
+        guard meaning.contains(where: \.isLetter), meaning != "сокращение от", meaning != "сокр. от" else { return nil }
+        return meaning
     }
 
     /// Which of `groups` the word goes under, read from the vault's free-form part of speech

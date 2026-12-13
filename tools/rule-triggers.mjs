@@ -18,9 +18,21 @@
 //   { properName: true }                         a capitalised word inside the sentence
 //   { elision: true } { inversion: true }        l', j'… / a pronoun joined by a hyphen: "dit-il"
 //   { token: pred } { sequence: [pred, pred…] }  one word / adjacent words matching predicates
-//   pred: { words, lemma, pos, tags (prefixes), number: 'p', group: 1 | 3, first, afterPunctuation }
+//   pred: { words, suffix, lemma, pos, tags, excludingTags (tag prefixes), number: 'p', group: 1 | 2 | 3, first, afterPunctuation }
 
 const BE = { lemma: ['être'] };
+const VERB = { pos: ['VER'] };
+const INFINITIVE = { tags: ['inf'] };
+const PARTICIPLE = { tags: ['par:pas'] };
+const AUXILIARY = { words: ['ai', 'as', 'a', 'avons', 'avez', 'ont', 'suis', 'es', 'est', 'sommes', 'êtes', 'sont'] };
+const OBJECT = { words: ['me', "m'", 'te', "t'", 'le', 'la', 'les', "l'", 'lui', 'leur'], pos: ['PRO:per'] };
+const DE = { words: ['de', "d'"] };
+const NE = { words: ['ne', "n'"] };
+const NEGATIVE = { words: ['jamais', 'rien', 'plus'] };
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const COMPARISON = { words: ['plus', 'moins', 'aussi'] };
+const EMPHASIS = { text: ["c'est", 'ce sont'] };
+const ADJECTIVE_POSITION = { any: [{ sequence: [{ pos: ['NOM'] }, { pos: ['ADJ'] }] }, { sequence: [{ pos: ['ADJ'] }, { pos: ['NOM'] }] }] };
 const NATIONALITIES = [
   'français', 'française', 'russe', 'anglais', 'anglaise', 'allemand', 'allemande', 'italien', 'italienne',
   'espagnol', 'espagnole', 'américain', 'américaine', 'polonais', 'polonaise', 'chinois', 'chinoise',
@@ -57,6 +69,7 @@ export const TRIGGERS = {
   '13-r1': { title: 'Звук [œ̃]', trigger: { ipa: ['œ̃'] } },
   '14-r1': { title: 'Звуки [ɑ], [ɑ̃]', trigger: { ipa: ['ɑ', 'ɑ̃'] } },
   '15-r1': { title: 'Звук [w]', trigger: { ipa: ['w'] } },
+  '16-r1': { title: 'Звук [ɥ]', trigger: { ipa: ['ɥ'] } },
 
   // Чтение: pages whose rows give no reading rule, or that say more than their rows
   '1-r3': { title: 'Речевой поток', trigger: { minWords: 3 } },
@@ -88,7 +101,7 @@ export const TRIGGERS = {
   '5-r12': { title: 'Предлог à', trigger: { token: { words: ['à'] } } },
   '6-r4': { title: 'Время: il est', trigger: { text: ['il est', 'est-il'] } },
   '6-r5': { title: 'Прилагательные: род и число', trigger: { token: { pos: ['ADJ'] } } },
-  '6-r6': { title: 'Место прилагательного', trigger: { any: [{ sequence: [{ pos: ['NOM'] }, { pos: ['ADJ'] }] }, { sequence: [{ pos: ['ADJ'] }, { pos: ['NOM'] }] }] } },
+  '6-r6': { title: 'Место прилагательного', trigger: ADJECTIVE_POSITION },
   '7-r2': { title: "Артикль после c'est", trigger: { any: [
     { sequence: [{ words: ["c'"] }, { words: ['est'] }, { pos: ['ART:def', 'ART:ind'] }] },
     { sequence: [{ words: ['ce'] }, { words: ['sont'] }, { pos: ['ART:def', 'ART:ind'] }] },
@@ -138,7 +151,194 @@ export const TRIGGERS = {
   '15-r4': { title: 'de после слов количества', trigger: { sequence: [{ words: ['beaucoup', 'peu', 'assez', 'trop', 'combien', 'tant', 'autant'] }, { words: ['de', "d'"] }] } },
   '15-r5': { title: 'Вопрос с combien', trigger: { token: { words: ['combien'] } } },
   '15-r6': { title: 'Глагол avoir', trigger: { token: { lemma: ['avoir'] } } },
-  '15-r7': { title: "C'est… qui", trigger: { all: [{ text: ["c'est", 'ce sont'] }, { token: { words: ['qui'] } }] } },
+  '15-r7': { title: "C'est… qui", trigger: { all: [EMPHASIS, { token: { words: ['qui'] } }] } },
+
+  '16-r3': { title: 'Местоимение en', trigger: { any: [
+    { sequence: [{ words: ['en'], pos: ['PRO:per'] }, VERB] },
+    { sequence: [{ tags: ['imp:pre'] }, { words: ['en'] }] },
+  ] } },
+  '16-r4': { title: 'Числительные от 1 до 60', trigger: { token: { words: [
+    'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze',
+    'quinze', 'seize', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante',
+  ] } } },
+  '16-r5': { title: 'Глаголы être и mettre', trigger: { token: { lemma: ['être', 'mettre'] } } },
+
+  '17-r1': { title: 'Месяцы и времена года', trigger: { any: [
+    { token: { words: [...MONTHS, 'hiver', 'automne', 'printemps'] } },
+    { text: ["l'été", 'en été', 'cet été'] },
+  ] } },
+  '17-r2': { title: 'Даты', trigger: { any: [
+    { sequence: [{ pos: ['ADJ:num'] }, { words: MONTHS }] },
+    { sequence: [{ words: ['premier'] }, { words: MONTHS }] },
+    { text: ['quelle date', 'le combien', 'quel jour du mois'] },
+  ] } },
+  '17-r3': { title: 'Год', trigger: { text: ['en quelle année', "en l'an", 'en mil', 'en deux mille'] } },
+  '17-r4': { title: 'Усилительные ci и là', trigger: { sequence: [{ words: ['ce', 'cet', 'cette', 'ces'] }, { pos: ['NOM'] }, { words: ['ci', 'là'] }] } },
+  '17-r5': { title: 'on voit, on entend', trigger: { text: ['on voit', 'on entend'] } },
+  '17-r6': { title: "c'est… qui, ce sont… qui", trigger: { all: [EMPHASIS, { token: { words: ['qui'] } }] } },
+  '17-r7': { title: "Вопрос к подлежащему: qui, qu'est-ce qui", trigger: { all: [{ question: true }, { any: [
+    { sequence: [{ words: ['qui'], first: true }, { tags: ['ind:pre:3s'] }] }, { text: ["qu'est-ce qui", 'qui est-ce qui'] },
+  ] }] } },
+  '17-r8': { title: 'Числительные от 70', trigger: { any: [
+    { text: ['soixante-dix', 'soixante et onze', 'soixante-douze', 'soixante-treize', 'soixante-quatorze',
+      'soixante-quinze', 'soixante-seize', 'quatre-vingt', 'quatre-vingts'] },
+    { token: { words: ['cent', 'cents', 'mille'] } },
+  ] } },
+  '17-r9': { title: 'Глаголы на -endre, -ondre', trigger: { token: { lemma: [
+    'attendre', 'entendre', 'répondre', 'vendre', 'rendre', 'descendre', 'défendre', 'tendre', 'confondre', 'fondre',
+  ] } } },
+  '17-r10': { title: 'Глагол voir', trigger: { token: { lemma: ['voir', 'revoir'] } } },
+
+  '18-r1': { title: 'Приблизительное число: -aine', trigger: { token: { lemma: [
+    'dizaine', 'douzaine', 'quinzaine', 'vingtaine', 'trentaine', 'quarantaine', 'cinquantaine', 'soixantaine', 'centaine',
+  ] } } },
+  '18-r2': { title: 'Предлог à при расстоянии', trigger: { sequence: [
+    { words: ['à'] }, { pos: ['ADJ:num', 'ADJ:ind', 'ART:ind'] }, { lemma: ['kilomètre', 'mètre', 'pas', 'heure', 'minute'] }, DE,
+  ] } },
+  '18-r3': { title: 'en и à перед названиями стран', trigger: { sequence: [{ words: ['en', 'au', 'aux'] }, { words: [
+    'france', 'russie', 'suisse', 'italie', 'espagne', 'belgique', 'angleterre', 'allemagne', 'crimée', 'europe', 'asie',
+    'afrique', 'amérique', 'portugal', 'canada', 'mexique', 'chili', 'japon', 'brésil', 'sahara', 'irak', 'iran', 'afghanistan', 'angola', 'caucase',
+  ] }] } },
+  '18-r4': { title: '«В этом году» — без предлога', trigger: { text: ['cette année', 'cette semaine', 'cet hiver', 'cet été', 'ce printemps', 'cet automne'] } },
+  '18-r5': { title: 'Неделя: huit jours, quinze jours', trigger: { text: ['huit jours', 'quinze jours', 'vingt jours'] } },
+  '18-r6': { title: "midi, minuit, l'après-midi", trigger: { token: { words: ['midi', 'minuit'] } } },
+  '18-r7': { title: 'Ближайшее будущее и ближайшее прошедшее', trigger: { any: [
+    { sequence: [{ lemma: ['aller'], tags: ['ind:pre'] }, INFINITIVE] },
+    { sequence: [{ lemma: ['aller'], tags: ['ind:pre'] }, OBJECT, INFINITIVE] },
+    { sequence: [{ lemma: ['venir'], tags: ['ind:pre'] }, DE, INFINITIVE] },
+    { sequence: [{ lemma: ['venir'], tags: ['ind:pre'] }, DE, OBJECT, INFINITIVE] },
+  ] } },
+  '18-r8': { title: 'Личные приглагольные местоимения', trigger: { sequence: [OBJECT, VERB] } },
+  '18-r9': { title: 'de после слов количества', trigger: { sequence: [{ lemma: ['groupe', 'nombre', 'kilo', 'verre', 'litre', 'tasse', 'bouquet', 'dizaine', 'centaine', 'millier'] }, DE] } },
+  '18-r10': { title: 'Порядковые числительные', trigger: { any: [
+    { token: { words: ['premier', 'première', 'premiers', 'premières', 'second', 'seconde'] } },
+    { token: { suffix: 'ième' } }, { token: { suffix: 'ièmes' } },
+  ] } },
+  '18-r11': { title: 'Глаголы II группы', trigger: { token: { group: 2 } } },
+  '18-r12': { title: 'Глагол savoir', trigger: { token: { lemma: ['savoir'] } } },
+
+  '19-r1': { title: 'Название предмета без артикля', trigger: { sequence: [
+    { lemma: ['cours', 'leçon', 'manuel', 'devoir', 'professeur', 'examen'] }, DE,
+    { words: ['français', 'russe', 'anglais', 'allemand', 'histoire', 'géographie', 'mathématiques', 'physique', 'chimie', 'grammaire'] },
+  ] } },
+  '19-r2': { title: 'parler français, écrire en français', trigger: { any: [
+    { sequence: [{ lemma: ['parler'] }, { words: NATIONALITIES }] },
+    { sequence: [{ lemma: ['écrire', 'lire', 'traduire', 'prononcer', 'dire'] }, { words: ['en'] }, { words: NATIONALITIES }] },
+  ] } },
+  '19-r3': { title: 'année — курс', trigger: { text: ['en quelle année êtes-vous', 'en première année', 'en deuxième année', 'en troisième année', 'en quatrième année'] } },
+  '19-r4': { title: 'Nous sommes huit', trigger: { sequence: [{ words: ['sommes', 'êtes', 'sont'] }, { pos: ['ADJ:num'] }] } },
+  '19-r5': { title: 'demander или interroger', trigger: { token: { lemma: ['demander', 'interroger'] } } },
+  '19-r6': { title: 'plus — сравнительная степень', trigger: { sequence: [{ words: ['plus'] }, { pos: ['ADJ', 'ADV'] }] } },
+  '19-r7': { title: '«Очень»: très или beaucoup', trigger: { token: { words: ['très', 'beaucoup'] } } },
+  '19-r8': { title: 'Participe passé в роли определения', trigger: { sequence: [{ pos: ['NOM'] }, PARTICIPLE] } },
+  '19-r9': { title: 'Местоимённые глаголы', trigger: { any: [
+    { sequence: [{ words: ['se', "s'"] }, VERB] },
+    { text: ['je me', 'tu te', 'nous nous', 'vous vous'] },
+    { sequence: [{ words: ['je'] }, { words: ["m'"] }, VERB] },
+    { sequence: [{ words: ['tu'] }, { words: ["t'"] }, VERB] },
+  ] } },
+  '19-r10': { title: 'Особенности глаголов I группы', trigger: { token: { lemma: [
+    'prononcer', 'commencer', 'placer', 'corriger', 'manger', 'conjuguer', 'répéter', 'préférer', 'lever', 'promener', 'acheter', 'appeler', 'jeter',
+  ] } } },
+  '19-r11': { title: 'Глаголы типа prendre', trigger: { token: { lemma: ['prendre', 'apprendre', 'comprendre', 'reprendre', 'surprendre', 'entreprendre'] } } },
+
+  '20-r1': { title: 'avec + отвлечённое существительное', trigger: { sequence: [
+    { words: ['avec'] }, { words: ['attention', 'joie', 'plaisir', 'intérêt', 'soin', 'amour', 'patience', 'courage', 'curiosité', 'force', 'peine', 'difficulté'] },
+  ] } },
+  '20-r2': { title: 'Приставка re-', trigger: { token: { lemma: ['revoir', 'relire', 'refaire', 'redire', 'recommencer', 'revenir', 'reprendre', 'retourner', 'réécrire'] } } },
+  '20-r3': { title: 'sur или dans: площадь, улица, остров', trigger: { text: ['sur la place', 'sur le boulevard', "sur l'avenue", 'dans la rue', "dans l'île"] } },
+  '20-r4': { title: 'matin и soir без артикля', trigger: { sequence: [
+    { words: ['hier', 'demain', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche', 'lendemain'] }, { words: ['matin', 'soir'] },
+  ] } },
+  '20-r5': { title: 'Наречия на -ment', trigger: { token: { pos: ['ADV'], suffix: 'ment' } } },
+  '20-r6': { title: 'savoir или connaître', trigger: { token: { lemma: ['savoir', 'connaître'] } } },
+  '20-r7': { title: 'place Pouchkine — без предлога', trigger: { all: [
+    { token: { words: ['place', 'bibliothèque', 'rue', 'avenue', 'boulevard'] } }, { properName: true },
+  ] } },
+  '20-r8': { title: 'Passé composé', trigger: { any: [
+    { sequence: [AUXILIARY, PARTICIPLE] }, { sequence: [AUXILIARY, { pos: ['ADV'] }, PARTICIPLE] },
+  ] } },
+  '20-r9': { title: 'Место наречия в сложных временах', trigger: { any: [
+    { sequence: [AUXILIARY, { pos: ['ADV'] }, PARTICIPLE] }, { sequence: [AUXILIARY, PARTICIPLE, { pos: ['ADV'] }] },
+  ] } },
+  '20-r10': { title: 'Множественное число на -x', trigger: { token: { pos: ['NOM', 'ADJ'], number: 'p', suffix: 'x' } } },
+  '20-r11': { title: 'Глагол connaître', trigger: { token: { lemma: ['connaître'] } } },
+
+  '21-r1': { title: 'Место работы: à', trigger: { sequence: [
+    { lemma: ['caissier', 'ouvrier', 'professeur', 'étudiant', 'employé', 'ingénieur', 'médecin', 'secrétaire'] }, { words: ['à', 'au', 'aux'] },
+  ] } },
+  '21-r2': { title: 'ne… jamais, ne… rien, ne… plus — без pas', trigger: { any: [
+    { sequence: [NE, VERB, NEGATIVE] }, { sequence: [NE, OBJECT, VERB, NEGATIVE] },
+  ] } },
+  '21-r3': { title: 'quelque chose de, rien de + прилагательное', trigger: { any: [
+    { sequence: [{ words: ['quelque'] }, { words: ['chose'] }, DE, { pos: ['ADJ'] }] },
+    { sequence: [{ words: ['rien'] }, DE, { pos: ['ADJ'] }] },
+  ] } },
+  '21-r4': { title: 'si — «да» в ответ на отрицание', trigger: { text: ['si,', 'si !', 'si!', 'mais si', 'si.'] } },
+  '21-r5': { title: 'Часы', trigger: { token: { lemma: ['montre', 'horloge', 'réveil', 'pendule'] } } },
+  '21-r6': { title: 'Который час: il est…', trigger: { any: [
+    { text: ['quelle heure', 'il est midi', 'il est minuit', "un quart d'heure", 'une demi-heure'] },
+    { sequence: [{ words: ['est'] }, { pos: ['ADJ:num', 'ART:ind'] }, { lemma: ['heure'] }] },
+  ] } },
+  '21-r7': { title: 'Passé composé местоимённых глаголов', trigger: { any: [
+    { sequence: [{ words: ['me', "m'", 'te', "t'", 'se', "s'"] }, { words: ['suis', 'es', 'est', 'sont'] }, PARTICIPLE] },
+    { sequence: [{ words: ['nous', 'vous'] }, { words: ['nous', 'vous'] }, { words: ['sommes', 'êtes'] }, PARTICIPLE] },
+  ] } },
+  '21-r8': { title: 'même: «тот же» и «даже»', trigger: { token: { words: ['même', 'mêmes'] } } },
+  '21-r9': { title: 'Место прилагательного-определения', trigger: ADJECTIVE_POSITION },
+  '21-r10': { title: 'Вопрос к дополнению', trigger: { all: [{ question: true }, { any: [
+    { token: { words: ['que', 'quoi'] } }, { sequence: [{ pos: ['PRE'] }, { words: ['qui'] }] },
+    { all: [{ token: { words: ['qui'] } }, { inversion: true }] },
+  ] }] } },
+  '21-r11': { title: 'Глаголы типа partir', trigger: { token: { lemma: ['partir', 'repartir', 'sortir', 'dormir', 'sentir', 'servir', 'mentir'] } } },
+
+  '22-r1': { title: "Выделение обстоятельства: c'est… que", trigger: { all: [{ text: ["c'est"] }, { token: { words: ['que', "qu'"] } }] } },
+  '22-r2': { title: 'seul — «только» при подлежащем', trigger: { token: { words: ['seul', 'seule', 'seuls', 'seules'], first: true } } },
+  '22-r3': { title: 'Отрицание при инфинитиве', trigger: { any: [
+    { sequence: [NE, { words: ['pas', 'jamais', 'plus', 'rien'] }, INFINITIVE] },
+    { sequence: [NE, { words: ['pas', 'jamais', 'plus', 'rien'] }, OBJECT, INFINITIVE] },
+  ] } },
+  '22-r4': { title: 'ne… que — «только»', trigger: { all: [{ token: NE }, { token: { words: ['que', "qu'"] } }] } },
+  '22-r5': { title: 'Вынос дополнения вперёд (la reprise)', trigger: { sequence: [
+    { pos: ['PRO:per'], afterPunctuation: true }, { words: ['le', 'la', 'les', "l'", 'en'] }, VERB,
+  ] } },
+  '22-r6': { title: 'avant или devant — «перед»', trigger: { token: { words: ['avant', 'devant'] } } },
+  '22-r7': { title: 'pas, plus без ne', trigger: { any: [
+    { token: { words: ['pas'], first: true } }, { text: ['mais pas', 'pas trop'] },
+    { sequence: [{ words: ['plus'], first: true }, DE] },
+  ] } },
+  '22-r8': { title: 'Imparfait', trigger: { token: { tags: ['ind:imp'] } } },
+  '22-r9': { title: 'Согласование причастия с avoir', trigger: { any: [
+    { sequence: [{ words: ['le', 'la', 'les', "l'"] }, { lemma: ['avoir'] }, PARTICIPLE] },
+    { sequence: [{ words: ['que', "qu'"] }, { pos: ['PRO:per'] }, { lemma: ['avoir'] }, PARTICIPLE] },
+  ] } },
+  '22-r10': { title: 'le в значении «это»', trigger: { sequence: [{ words: ['le', "l'"] }, { lemma: ['faire', 'dire', 'savoir', 'croire', 'penser', 'comprendre'] }] } },
+  '22-r11': { title: 'comme, parce que, car', trigger: { text: ['comme', 'parce que', 'car'] } },
+  '22-r12': { title: 'pourquoi', trigger: { token: { words: ['pourquoi'] } } },
+  '22-r13': { title: 'pouvoir и vouloir', trigger: { token: { lemma: ['pouvoir', 'vouloir'] } } },
+
+  '23-r1': { title: 'Futur simple', trigger: { token: { tags: ['ind:fut'] } } },
+  '23-r2': { title: 'Условное придаточное с si', trigger: { all: [
+    { any: [{ token: { words: ['si'] } }, { text: ["s'il", "s'ils"] }] }, { token: { tags: ['ind:fut', 'imp:pre'] } },
+  ] } },
+  '23-r3': { title: 'Отрицательный вопрос', trigger: { all: [{ question: true }, { token: NE }] } },
+  '23-r4': { title: 'Неопределённое местоимение tout', trigger: { any: [
+    { sequence: [{ words: ['tout', 'tous', 'toutes'] }, VERB] }, { sequence: [VERB, { words: ['tout', 'tous', 'toutes'] }] },
+  ] } },
+  '23-r5': { title: 'Dire и interdire', trigger: { token: { lemma: ['dire', 'interdire'] } } },
+
+  '24-r1': { title: 'Самостоятельные личные местоимения', trigger: { any: [
+    { token: { words: ['moi', 'toi', 'eux', 'soi'] } }, { sequence: [{ pos: ['PRE'] }, { words: ['lui', 'elle', 'nous', 'vous', 'elles'] }] },
+  ] } },
+  '24-r2': { title: 'Степени сравнения прилагательных', trigger: { any: [
+    { sequence: [COMPARISON, { pos: ['ADJ'] }] }, { token: { lemma: ['meilleur', 'pire', 'moindre'] } },
+  ] } },
+  '24-r3': { title: 'De вместо des перед прилагательным', trigger: { sequence: [DE, { pos: ['ADJ'], number: 'p' }, { pos: ['NOM'], number: 'p' }] } },
+
+  '25-r2': { title: 'Passé simple', trigger: { token: { tags: ['ind:pas'], excludingTags: ['ind:pre', 'par:pas'] } } },
+  '25-r3': { title: 'Степени сравнения наречий', trigger: { any: [
+    { sequence: [COMPARISON, { pos: ['ADV'] }] }, { token: { words: ['mieux'] } }, { text: ['plus de', 'moins de'] },
+  ] } },
 };
 
 /**

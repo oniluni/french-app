@@ -43,6 +43,9 @@ lesson: 3
 | **seul, seule** | [sœl] | один, одна | прилагательное |
 | **parler de qch** | [paʁle də] | говорить о чём-л. | глагол |
 | **\*haut** | [o] | высокий | прилагательное |
+| **un collégien, une collégienne** | [kɔleʒjɛ̃], [kɔleʒjɛn] | ученик, ученица | м. / ж. р. |
+| **une station de métro, de taxis** | [yn stasjɔ̃ də metʁo] | станция метро, стоянка такси | выражение |
+| **causer avec qn** | [koze avɛk] | беседовать | I группа |
 
 ### Повторяющаяся лексика
 
@@ -115,10 +118,30 @@ lesson: 3
 
 test('vocabulary: every table of the lesson dictionary but the repeated words, with the remarks on conjugation', () => {
   const { words, verbNotes } = parseVocabulary(VOCABULARY);
-  assert.deepEqual(words.map((word) => word.fr), ["l'ami", 'le (la) secrétaire', 'lire', 'joli, jolie', 'seul, seule', 'parler de qch', '*haut']);
+  assert.deepEqual(words.map((word) => word.fr), [
+    "l'ami", 'le (la) secrétaire', 'lire', 'joli, jolie', 'seul, seule', 'parler de qch', '*haut',
+    'un collégien, une collégienne', 'une station de métro, de taxis', 'causer avec qn',
+  ]);
   assert.deepEqual(words[0], { fr: "l'ami", pos: 'существительное, м. р.', ipa: 'lami', ru: 'друг' });
   assert.deepEqual(verbNotes, { lire: 'Во мн. ч. появляется [z].' });
   assert.throws(() => parseVocabulary('# Урок 3. Словарь\n'), /«Словарь урока»/);
+});
+
+test('short grammar labels keep nouns, verbs and place names in their lesson groups', () => {
+  const { words } = parseVocabulary(`## Словарь урока
+### Слова из правил чтения
+| Слово | Произношение | Перевод | Грамматика |
+|---|---|---|---|
+| **un écho** | [œ̃n eko] | эхо | м. р. |
+| **plier** | [plije] | сгибать | I группа |
+### Имена и названия
+| Слово | Произношение | Перевод | Грамматика |
+|---|---|---|---|
+| **la Russie** | [la ʁysi] | Россия | ж. р. |
+| **Ajaccio** | [aʒaksjo] | Аяччо | город |`);
+  assert.deepEqual(words.map((word) => word.pos), [
+    'существительное, м. р.', 'глагол I группы', 'имя собственное, ж. р.', 'имя собственное, город',
+  ]);
 });
 
 test('rules: one per heading with text of its own, plus the closing callout; the sounds name the first', () => {
@@ -162,7 +185,14 @@ test('a whole vault: marks on the words, triggers, and reading rules from the ta
   const [three] = content.lessons;
   assert.deepEqual([three.id, three.topic, three.sections], [3, 'Гласный [e]; глаголы I группы', undefined]);
   assert.deepEqual(three.rules.map((rule) => rule.trigger ?? null), [{ ipa: ['e'] }, { ipa: ['e'] }, null, { token: { group: 1 } }, null, null]);
-  assert.deepEqual(three.words.map((word) => word.m), ["l'ami", undefined, 'lir(e)', 'joli, joli(e)', 'seul, seul(e)', 'parle(r) de qch', '*(h)au(t)']);
+  assert.deepEqual(three.words.map((word) => word.m), [
+    "l'ami", undefined, 'lir(e)', 'joli, joli(e)', 'seul, seul(e)', 'parle(r) de qch', '*(h)au(t)',
+    undefined, undefined, undefined,
+  ]);
+  const readings = lessonReadings(content);
+  for (const word of ['collégien', 'taxis', 'qn']) {
+    assert.ok(!readings.has(word), `partial transcriptions must not overwrite the dictionary for ${word}`);
+  }
   for (const word of three.words.filter((item) => item.m)) assert.equal(plainOf(word.m), word.fr);
 
   assert.deepEqual(content.readingRules.map(({ rule, label, pattern }) => [rule, label, pattern]), [

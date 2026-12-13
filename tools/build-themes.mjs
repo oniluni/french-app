@@ -64,7 +64,7 @@ export function themeWord(word, readings) {
     fr: word.fr,
     ipa: word.ipa ?? reading?.ipa ?? '',
     ru: word.ru,
-    pos: '',
+    pos: hasArticle(word.fr) ? 'существительное' : '',
   };
   // A marked spelling of the bare word only: "la famille" is not "famill(e)".
   if (!word.ipa && reading?.marked && reading.marked !== word.fr && !hasArticle(word.fr)) result.m = reading.marked;

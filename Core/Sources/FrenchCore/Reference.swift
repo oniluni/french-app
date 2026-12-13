@@ -99,27 +99,65 @@ public struct Gap: Decodable, Equatable, Sendable {
 
 public struct GapQuestion: Equatable, Sendable {
     public let gap: Gap
+    public let second: Gap?
     /// Lowercase words of the same kind; the answer is one of them.
     public let options: [String]
     public let answer: Int
 }
 
 public enum GapFill {
-    /// Up to `count` questions, each with the answer and three other words of its kind.
-    ///
-    /// Only single words are options: compound ones have synonyms among themselves ("dès que",
-    /// "aussitôt que"), and an elided form ("d'") is the same word as its full one.
+    // Keep near-synonyms like quand/lorsque and pendant/durant out of the same question.
+    private static let contrasts = [
+        ["à", "de", "en", "pour", "par", "avec", "sans"],
+        ["dans", "sur", "chez", "entre", "parmi", "vers"],
+        ["devant", "derrière", "sous", "contre", "hors", "par-dessus"],
+        ["avant", "après", "depuis", "pendant", "dès", "jusqu'à"],
+        ["durant", "vers", "depuis", "jusque", "avant"],
+        ["malgré", "selon", "sauf", "envers", "via"],
+        ["concernant", "d'après", "hormis", "contre", "pour"],
+        ["excepté", "parmi", "malgré", "selon"],
+        ["et", "ou", "ni", "mais", "puis"],
+        ["quand", "si", "puisque", "comme", "que"],
+        ["lorsque", "car", "sinon", "quoique", "si"],
+        ["pourquoi", "comment", "quand", "si"],
+        ["donc", "néanmoins", "puis", "sinon", "car"],
+        ["cependant", "puis", "donc", "c'est-à-dire"],
+    ]
+
+    /// Pair different sentences that need the same word. Ask each word once before repeating it.
     public static func questions<Generator: RandomNumberGenerator>(
         from category: ReferenceCategory, count: Int, using generator: inout Generator
     ) -> [GapQuestion] {
-        let words = category.words.map { $0.fr.lowercased() }.filter(isSingleWord)
-        return (category.gaps ?? []).shuffled(using: &generator).prefix(count).compactMap { gap in
-            let right = gap.answer.lowercased()
-            let wrong = Array(Set(words.filter { $0 != right })).sorted().shuffled(using: &generator).prefix(3)
-            guard wrong.count == 3 else { return nil }
-            let options = ([right] + wrong).shuffled(using: &generator)
-            return GapQuestion(gap: gap, options: options, answer: options.firstIndex(of: right) ?? 0)
+        let words = Set(category.words.map { $0.fr.lowercased() }.filter(isSingleWord))
+        let groups = contrasts.map { $0.filter(words.contains) }
+        // In the corpus «or» is gold, «soit» is a verb, and «suivant» is not a preposition.
+        let gaps = (category.gaps ?? []).filter { gap in
+            let key = gap.answer.lowercased()
+            return !["or", "soit", "suivant", "outre", "voici", "voilà", "revoilà"].contains(key)
+                && !(key == "quoique" && gap.after.hasPrefix(" ce soit"))
+                && !(key == "jusque" && gap.after.hasPrefix(" huit"))
+                && !(key == "si" && gap.after.hasPrefix(" vite"))
+                && !(key == "en" && gap.after.hasPrefix(" prie"))
         }
+        var remaining = Dictionary(grouping: gaps.shuffled(using: &generator)) { $0.answer.lowercased() }
+        var questions: [GapQuestion] = []
+        while questions.count < count && !remaining.isEmpty {
+            for right in remaining.keys.sorted().shuffled(using: &generator) {
+                guard questions.count < count else { break }
+                guard let gap = remaining[right]?.popLast() else { continue }
+                // Only consume the primary sentence so short decks still reach the requested count.
+                let second = remaining[right]?.randomElement(using: &generator)
+                if remaining[right]?.isEmpty == true { remaining[right] = nil }
+                let matches = groups.filter { $0.count >= 4 && $0.contains(right) }
+                let group = matches.randomElement(using: &generator) ?? words.sorted()
+                let wrong = group.filter { $0 != right }.shuffled(using: &generator).prefix(3)
+                guard wrong.count == 3 else { continue }
+                let options = ([right] + wrong).shuffled(using: &generator)
+                questions.append(GapQuestion(gap: gap, second: second, options: options,
+                                             answer: options.firstIndex(of: right) ?? 0))
+            }
+        }
+        return questions
     }
 
     static func isSingleWord(_ word: String) -> Bool {

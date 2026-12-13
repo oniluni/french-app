@@ -22,6 +22,19 @@ public struct GrammarWorkshop: Decodable, Identifiable, Hashable, Sendable {
         self.blocks = blocks
         self.questions = questions
     }
+
+    /// Draw one stable order per attempt, keeping the correct option attached to its question.
+    public func quiz<Generator: RandomNumberGenerator>(using generator: inout Generator) -> [GrammarQuestion] {
+        questions.shuffled(using: &generator).map { question in
+            let order = question.options.indices.shuffled(using: &generator)
+            guard let answer = order.firstIndex(of: question.answer) else {
+                preconditionFailure("Invalid answer index for \(question.prompt)")
+            }
+            return GrammarQuestion(prompt: question.prompt, translation: question.translation,
+                                   options: order.map { question.options[$0] }, answer: answer,
+                                   explanation: question.explanation)
+        }
+    }
 }
 
 /// One multiple-choice question of a grammar test.

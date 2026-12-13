@@ -155,7 +155,7 @@ struct CardSessionView: View {
 
     var body: some View {
         let done = total - queue.count
-        SessionFrame(title: request.title, current: max(done, 1), total: total, done: done) {
+        SessionFrame(title: isFlipped || queue.isEmpty ? request.title : "Карточки", current: max(done, 1), total: total, done: done) {
             if let entry = queue.first {
                 card(entry).padding(.vertical, 16)
             } else {
@@ -174,11 +174,14 @@ struct CardSessionView: View {
         }
         .onAppear {
             guard total == 0 else { return }
-            queue = Session.queue(from: request.entries, cards: store.data.cards, now: .now).shuffled()
+            let entries = request.entries.filter {
+                !$0.word.frenchPrompt.isEmpty && (request.direction != .ruToFr || $0.word.russianPrompt != nil)
+            }
+            queue = Session.queue(from: entries, cards: store.data.cards, now: .now).shuffled()
             total = queue.count
             if request.direction == .both {
                 mixedDirections = Dictionary(queue.map {
-                    ($0.id, Bool.random() ? .frToRu : .ruToFr)
+                    ($0.id, $0.word.russianPrompt != nil && Bool.random() ? .ruToFr : .frToRu)
                 }, uniquingKeysWith: { first, _ in first })
             }
         }
@@ -191,40 +194,36 @@ struct CardSessionView: View {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) { isFlipped = true }
     }
 
-    private func card(_ entry: Entry) -> some View {
-        let status = store.status(of: entry)
-        let direction = direction(for: entry)
-        return ZStack {
+    @ViewBuilder private func card(_ entry: Entry) -> some View {
+        if isFlipped {
+            let status = store.status(of: entry)
             QuestionCard {
-                if direction == .ruToFr {
-                    Text(entry.word.ru.isEmpty ? entry.word.fr : entry.word.ru)
-                        .font(Theme.sans(40, .semibold, relativeTo: .largeTitle))
-                        .multilineTextAlignment(.center)
-                    Text("Вспомните слово по-французски").font(Theme.subhead).foregroundStyle(Theme.t2)
-                } else {
-                    MarkedText(marked: nil, plain: entry.word.fr, size: 44, weight: .semibold)
-                    Text("Вспомните перевод и коснитесь карточки").font(Theme.subhead).foregroundStyle(Theme.t2)
+                ScrollView {
+                    VStack(spacing: 10) { back(entry) }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 44)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center)
             }
-            .opacity(isFlipped ? 0 : 1)
-            QuestionCard { back(entry) }
-                .opacity(isFlipped ? 1 : 0)
-                // Turned with the card, so that it reads the right way round once flipped.
-                .rotation3DEffect(.degrees(reduceMotion ? 0 : 180), axis: (x: 0, y: 1, z: 0))
-        }
-        .rotation3DEffect(.degrees(isFlipped && !reduceMotion ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.4)
-        .overlay(alignment: .topLeading) { Chip(text: status.label, tone: status.tone).padding(20) }
-        .contentShape(Rectangle())
-        .onTapGesture { if !isFlipped { flip() } }
-        // The face is one button until it is turned; the back holds a button of its own.
-        .accessibilityElement(children: isFlipped ? .contain : .combine)
-        .accessibilityAddTraits(isFlipped ? [] : .isButton)
-        .accessibilityIdentifier("card")
-        .overlay(alignment: .topTrailing) {
-            // In reverse mode the pronunciation would give the answer away before the flip.
-            if direction == .frToRu || isFlipped {
+            .overlay(alignment: .topLeading) { Chip(text: status.label, tone: status.tone).padding(20) }
+            .overlay(alignment: .topTrailing) {
                 SpeakButton(text: entry.word.m ?? entry.word.fr, kind: .glass).padding(16)
             }
+        } else {
+            Button(action: flip) {
+                QuestionCard {
+                    if direction(for: entry) == .ruToFr, let prompt = entry.word.russianPrompt {
+                        Text(prompt).font(Theme.sans(40, .semibold, relativeTo: .largeTitle))
+                    } else {
+                        MarkedText(marked: nil, plain: entry.word.frenchPrompt, size: 44, weight: .semibold)
+                    }
+                }
+                .minimumScaleFactor(0.5)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("card")
         }
     }
 
@@ -296,7 +295,7 @@ struct CardSessionView: View {
     @ViewBuilder private var summary: some View {
         if total == 0 {
             EmptyState(systemImage: "checkmark", iconColor: Theme.green, iconFill: Theme.greenSoft,
-                       title: "Повторять нечего", text: "В этом наборе нет карточек.")
+                       title: "Повторять нечего", text: "В наборе нет карточек с переводом для выбранного направления.")
         } else {
             let cards = store.data.cards
             let next = graded.compactMap { cards[$0.id]?.due }.min()
@@ -377,8 +376,9 @@ struct QuizProgress {
     var right: Int { index - mistakes.count }
 
     /// Counts the pick and moves to the next question.
-    mutating func next(answer: Int, mistake: () -> Mistake) {
-        if let chosen, chosen != answer { mistakes.append(mistake()) }
+    mutating func next(answer: Int, mistake: (Int) -> Mistake) {
+        guard let chosen else { return }
+        if chosen != answer { mistakes.append(mistake(chosen)) }
         chosen = nil
         index += 1
     }
@@ -409,7 +409,7 @@ struct ChoiceGrid: View {
                 .accessibilityIdentifier("option-\(option)")
             }
         }
-        .animation(.easeOut(duration: 0.15), value: chosen)
+        .animation(chosen == nil ? nil : .easeOut(duration: 0.15), value: chosen)
     }
 
     private func label(_ text: String, option: Int) -> some View {

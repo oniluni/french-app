@@ -49,8 +49,8 @@ A separate track of short grammar lessons, opened from the «Грамматик�
 - A topic opens a page with a short theory (headings, lists, tables and callouts, rendered like
   a rule), its level, the last test result and the next review date. «Пройти тест» opens a
   full-screen multiple-choice test; after a test the button says «Пройти тест снова».
-- The test shows one question at a time with a Russian translation where useful. Picking an
-  answer marks it right or wrong and explains the rule. The summary shows the score and the
+- Each attempt shuffles both the questions and the choices. Picking an answer reveals the
+  Russian translation, the verdict and the explanation. The summary shows the score and the
   questions answered wrong; «Ещё раз» retakes the test, «Готово» closes it.
 - A finished test is scheduled with the same SM-2 states as cards: a perfect result is «легко»,
   at least 80% — «хорошо», at least 60% — «трудно», below that — «снова». The result, the date
@@ -122,9 +122,12 @@ A bottom sheet per lesson text and per rule.
 
 **Card session** (full screen)
 - Close button, set title, `done / total` counter, progress bar.
-- Front: the French word without marks and a hint. Listen button in the card corner.
-- Tap the card or «Показать ответ» to flip. Back: the word with marks, IPA, translation.
-- Four grades with the next interval under each: «Снова», «Трудно», «Хорошо», «Легко».
+- The front shows only the French prompt or the Russian meaning without examples.
+  Nouns in lessons and themes hide their leading article until the answer.
+  Words without a translation stay out of practice. If no separate Russian prompt can be
+  extracted, the word is available only in the French-first direction.
+- Tap the card or «Показать ответ» to reveal the marked word, IPA, audio and full translation.
+- The three grades «Снова», «Трудно» and «Хорошо» each show the next interval.
   «Снова» puts the card back at the end of the queue.
 - A session holds every card of the set, shuffled once when it starts. There is no per-session
   cap. Proper names (people, cities, countries) and articles on their own are not cards.
@@ -137,12 +140,12 @@ A bottom sheet per lesson text and per rule.
 - «Род и число»: adjectives and nouns; each starts a drill on that word.
 
 **Drill session** (full screen, same frame as the card session)
-- Verb question: pronoun plus a blank, the person in Russian, four answer options. Options are
-  verb forms without the pronoun, otherwise the pronoun gives the answer away.
+- Verb questions show the infinitive, person and tense. Choices contrast the same person in
+  different tenses and other persons in the requested tense.
 - Noun or adjective question: the base word, the requested form in Russian («женский, мн. ч.»),
-  four full forms. A form identical to the base word is never asked.
+  and up to four full forms. Adjective agreement can leave the spelling unchanged.
 - After an answer: the right option turns green and a wrong pick red, the verdict is also
-  written out («Верно» or «Правильный ответ»), the full form is shown with marks and IPA,
+  written out («Верно» or «Правильный ответ»), the full form is shown with marks, IPA and translation,
   then «Дальше».
 - End screen: `right из total` and the number of mistakes.
 
@@ -292,9 +295,8 @@ Taken by the owner on 2026-11-12.
      Otherwise the app is deleted with its data, hence «Сохранить копию в Файлы» and
      «Восстановить из копии» on the lesson list (not in the mockups).
    - Nobody can run a simulator; UI tests attach screenshots of every screen instead.
-2. **Content: the owner's lesson vault**, lessons 1–15. Lessons 16–29 there are raw OCR and are
-   skipped until they are brought to the format of 1–15 (`lesson: N` front matter); the importer
-   then picks them up.
+2. **Content comes from the owner's lesson vault.** Lessons 1–25 include rules and vocabulary.
+   The importer skips lessons 26–29 until their dashboards have `lesson: N` front matter.
 3. **Engine: Lexique 3.83** (CC BY-SA 4.0), bundled. Gives IPA, lemma, part of speech, gender,
    number, tense and person for about 125 000 spellings. The pronunciation marks are derived by
    aligning spelling with IPA (`tools/align.mjs`, 99 % of Lexique forms align). A verb's noun or
@@ -361,9 +363,8 @@ Taken by the owner on 2026-11-12.
     expressions with a verb («avoir faim»), adverbial phrases, everyday formulas, idioms and
     proverbs. French has no phrasal verbs; the first two kinds are what comes nearest.
   Each word has its translation and level; cards for every kind, and «Вставь слово» for
-  prepositions and conjunctions (a Tatoeba sentence with the word taken out, four words of the
-  same kind to choose from; single words only, since compound ones have synonyms among
-  themselves). A phrase the dictionary lacks as a whole is read by the reader for its marks and
+  prepositions and conjunctions. The learner picks one word that fits two Tatoeba sentences
+  from four related options. Translations and audio become available after the answer. A phrase the dictionary lacks as a whole is read by the reader for its marks and
   sound and has a speak button instead of a link to word analysis.
   Translations and uses of function words and every expression are hand-written in
   `tools/reference-own.mjs`; they win over the lessons and WikDict, which they replace where
@@ -376,7 +377,7 @@ Taken by the owner on 2026-11-12.
   число», «Прилагательные». Mixed and lesson drills include two gender questions.
 - «Правила»: a Tatoeba sentence with a word of the chosen lessons, and four rule titles; the
   answer is a rule of the chosen lessons or kind that the sentence triggers (the reader's
-  triggers), the three others apply nowhere in it.
+  triggers). The other three do not apply. Closely related rules take priority.
   Once answered, the words it applies to are highlighted and its summary is shown. Notes are
   never asked: they have no trigger. Nor is a rule about the phrase as a whole («Речевой поток»,
   «Знаменательные и служебные слова»): it fits any phrase and has no words to highlight. A kind

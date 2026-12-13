@@ -157,12 +157,18 @@ struct GrammarQuizView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var progress = QuizProgress()
     @State private var recorded = false
+    @State private var questions: [GrammarQuestion]
+
+    init(workshop: GrammarWorkshop) {
+        self.workshop = workshop
+        var generator = SystemRandomNumberGenerator()
+        _questions = State(initialValue: workshop.quiz(using: &generator))
+    }
 
     var body: some View {
-        let questions = workshop.questions
         let isOver = progress.index >= questions.count
 
-        SessionFrame(title: workshop.title, current: progress.index + 1, total: questions.count,
+        SessionFrame(title: isOver ? workshop.title : "Грамматика", current: progress.index + 1, total: questions.count,
                      done: progress.index + (progress.chosen == nil ? 0 : 1)) {
             if isOver {
                 ScoreSummary(right: progress.right, total: questions.count, mistakes: progress.mistakes)
@@ -173,6 +179,8 @@ struct GrammarQuizView: View {
             if isOver {
                 VStack(spacing: 10) {
                     Button("Ещё раз") {
+                        var generator = SystemRandomNumberGenerator()
+                        questions = workshop.quiz(using: &generator)
                         progress = QuizProgress()
                         recorded = false
                     }
@@ -185,9 +193,9 @@ struct GrammarQuizView: View {
                 ChoiceGrid(options: question.options, answer: question.answer,
                            chosen: $progress.chosen, isFrench: true, columns: 1)
                 NextButton(isEnabled: progress.chosen != nil) {
-                    progress.next(answer: question.answer) {
+                    progress.next(answer: question.answer) { chosen in
                         Mistake(marked: nil, plain: question.prompt, isFrench: false,
-                                answered: progress.chosen.map { question.options[$0] } ?? "")
+                                answered: question.options[chosen])
                     }
                 }
             }
@@ -219,9 +227,10 @@ struct GrammarQuizView: View {
                             .font(Theme.sans(26, .medium, relativeTo: .title2))
                             .multilineTextAlignment(.center)
                             .environment(\.locale, Locale(identifier: "fr"))
-                        if let translation = question.translation {
+                        if isAnswered, let translation = question.translation {
                             Text(translation).font(Theme.subhead).foregroundStyle(Theme.t2)
                                 .multilineTextAlignment(.center)
+                                .accessibilityIdentifier("grammar-translation")
                         }
                         if isAnswered {
                             Verdict(isRight: progress.chosen == question.answer,

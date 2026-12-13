@@ -4,7 +4,7 @@ import XCTest
 final class SchedulerTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private func entry(_ fr: String, lesson: Int = 1) -> Entry {
-        Entry(lesson: lesson, word: Word(fr: fr, ipa: "", ru: ""))
+        Entry(lesson: lesson, word: Word(fr: fr, ipa: "", ru: "перевод"))
     }
 
     func testNewCardStepsThroughLearning() {
@@ -65,8 +65,25 @@ final class SchedulerTests: XCTestCase {
         XCTAssertNotEqual(entry("ce", lesson: 2).id, entry("ce", lesson: 5).id)
     }
 
-    func testCardsSkipProperNamesAndLooseArticles() {
+    func testCardFacesKeepExamplesAndPronunciationOnTheBack() {
+        let word = Word(fr: "*haut", ipa: "o", ru: "высокий (h придыхательное)")
+        XCTAssertEqual(word.frenchPrompt, "haut")
+        XCTAssertEqual(Word(fr: "une maison", ipa: "", ru: "дом", pos: "существительное").frenchPrompt, "maison")
+        XCTAssertEqual(Word(fr: "un étudiant, une étudiante", ipa: "", ru: "студент, студентка",
+                            pos: "существительное").frenchPrompt, "étudiant, étudiante")
+        XCTAssertEqual(Word(fr: "le long de", ipa: "", ru: "вдоль").frenchPrompt, "le long de")
+        XCTAssertEqual(word.russianPrompt, "высокий")
+        XCTAssertEqual(Word(fr: "lui (ударное местоимение)", ipa: "", ru: "он").frenchPrompt, "lui")
+        XCTAssertEqual(Word(fr: "mettre", ipa: "", ru: "надевать: Marcel met sa veste").russianPrompt, "надевать")
+        XCTAssertEqual(Word(fr: "réussir", ipa: "", ru: "1) qch успешно сделать; 2) à faire qch удаваться").russianPrompt, "успешно сделать")
+        XCTAssertEqual(Word(fr: "loin de", ipa: "", ru: "далеко от").russianPrompt, "далеко от")
+        XCTAssertNil(Word(fr: "mot", ipa: "", ru: "mot").russianPrompt)
+        XCTAssertNil(Word(fr: "mot", ipa: "", ru: "").russianPrompt)
+    }
+
+    func testCardsSkipProperNamesLooseArticlesAndMissingTranslations() {
         let words = [
+            Word(fr: "inconnu", ipa: "", ru: "  "),
             Word(fr: "Paris", ipa: "", ru: "Париж", pos: "имя собственное, город"),
             Word(fr: "le", ipa: "", ru: "артикль", pos: "определённый артикль"),
             Word(fr: "la", ipa: "", ru: "артикль", pos: "определённый артикль"),

@@ -30,6 +30,8 @@ test('themes: a word takes its sound from the lexicon, the bare form of an artic
     readings,
   );
   assert.equal(theme.words[0].ipa, 'famij');
+  assert.equal(theme.words[0].pos, 'существительное');
+  assert.equal(theme.words[1].pos, '');
   assert.equal(theme.words[0].m, undefined);
   assert.equal(theme.words[1].ipa, 'ale');
   assert.equal(theme.words[1].m, 'alle(r)');
@@ -70,7 +72,8 @@ test('themes: the generated file has the topics and a sound for every word', () 
     for (const word of theme.words) {
       assert.ok(word.fr && word.ru, `${theme.id}: ${word.fr} is translated`);
       assert.ok(word.ipa, `${theme.id}: ${word.fr} has a pronunciation`);
-      assert.equal(word.pos, '');
+      const noun = /^(?:(?:le|la|les|un|une) |l['’])/u.test(word.fr);
+      assert.equal(word.pos, noun ? 'существительное' : '', word.fr);
     }
   }
 });

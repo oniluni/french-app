@@ -13,7 +13,7 @@ final class BundledDataTests: XCTestCase {
 
     func testContentDecodesAndIsConsistent() throws {
         let content = try Content.decode(load("content.json"))
-        XCTAssertGreaterThanOrEqual(content.lessons.count, 15)
+        XCTAssertEqual(content.lessons.prefix(25).map(\.id), Array(1...25))
         XCTAssertEqual(Set(content.entries.map(\.id)).count, content.entries.count, "card ids must be unique")
 
         let ruleIDs = Set(content.lessons.flatMap(\.rules).map(\.id))
@@ -22,11 +22,26 @@ final class BundledDataTests: XCTestCase {
         for lesson in content.lessons {
             XCTAssertFalse(lesson.topic.isEmpty, "lesson \(lesson.id) has no topic")
             XCTAssertFalse(lesson.words.isEmpty, "lesson \(lesson.id) has no words")
+            XCTAssertFalse(lesson.rules.isEmpty, "lesson \(lesson.id) has no rules")
             for word in lesson.words {
                 guard let marked = word.m else { continue }
                 XCTAssertEqual(Markup.plain(marked), word.fr, "marks change the spelling in lesson \(lesson.id)")
             }
         }
+    }
+
+    func testCardPromptsKeepLanguagesSeparate() throws {
+        let lessons = try Content.decode(load("content.json")).entries.cardEntries.map(\.word)
+        let themes = try WordThemes.decode(load("themes.json")).themes.flatMap(\.words)
+        let reference = try ReferenceBook.decode(load("reference.json")).categories.flatMap(\.words)
+        let words = lessons + themes + reference.map { Word(fr: $0.fr, ipa: "", ru: $0.ru) }.filter(\.isCardWord)
+        for word in words {
+            XCTAssertNil(word.frenchPrompt.range(of: #"[А-Яа-яЁё*]"#, options: .regularExpression), word.fr)
+            if let prompt = word.russianPrompt {
+                XCTAssertNil(prompt.range(of: #"[a-zA-ZÀ-ÿœŒ]"#, options: .regularExpression), word.ru)
+            }
+        }
+        XCTAssertGreaterThan(words.compactMap(\.russianPrompt).count, words.count * 99 / 100)
     }
 
     /// The grammar track: every workshop has theory and answerable questions.
@@ -37,9 +52,20 @@ final class BundledDataTests: XCTestCase {
         for workshop in grammar.workshops {
             XCTAssertFalse(workshop.title.isEmpty, workshop.id)
             XCTAssertFalse(workshop.blocks.isEmpty, "\(workshop.id): no theory")
-            XCTAssertGreaterThanOrEqual(workshop.questions.count, 4, "\(workshop.id): too few questions")
+            XCTAssertEqual(workshop.questions.count, 6)
+            var generator = SeededGenerator(state: 7)
+            let quiz = workshop.quiz(using: &generator)
+            XCTAssertNotEqual(quiz.map(\.prompt), workshop.questions.map(\.prompt))
+            XCTAssertEqual(Set(quiz.map(\.prompt)), Set(workshop.questions.map(\.prompt)))
+            for item in quiz {
+                let source = try XCTUnwrap(workshop.questions.first { $0.prompt == item.prompt })
+                XCTAssertEqual(item.options[item.answer], source.options[source.answer])
+                XCTAssertEqual(Set(item.options), Set(source.options))
+                XCTAssertEqual(item.explanation, source.explanation)
+            }
+            XCTAssertNotEqual(quiz, workshop.quiz(using: &generator))
             for question in workshop.questions {
-                XCTAssertGreaterThanOrEqual(question.options.count, 3, question.prompt)
+                XCTAssertEqual(question.options.count, 4, question.prompt)
                 XCTAssertTrue(question.options.indices.contains(question.answer), question.prompt)
                 XCTAssertFalse(question.explanation.isEmpty, question.prompt)
             }
@@ -68,6 +94,10 @@ final class BundledDataTests: XCTestCase {
         XCTAssertTrue(labels.contains { $0.hasPrefix("гласный + n или m") }, "nasal vowels: \(labels)")
         XCTAssertTrue(labels.contains("h немое и h придыхательное"), "\(labels)")
         XCTAssertTrue(labels.contains { $0.hasPrefix("s на конце") }, "\(labels)")
+        for (word, id) in [("pluie", "16-r2"), ("orchestre", "25-r1"), ("plier", "25-r1")] {
+            let rules = content.rulesApplying(to: reader.read(word).ruleSubjects.map(\.subject))
+            XCTAssertTrue(rules.contains { $0.rule.rule == id }, word)
+        }
     }
 
     func testExamplesFileHasTatoebaSentences() throws {
@@ -104,6 +134,23 @@ final class BundledDataTests: XCTestCase {
         XCTAssertTrue(ids("Qu'est-ce que tu fais ?").isSuperset(of: ["7-r5", "8-r3", "14-r5", "7-r3"]))
         XCTAssertFalse(ids("Je ne vais pas au cinéma.").contains("11-r1"), "no [ɔ̃] in the phrase")
         XCTAssertTrue(ids("Je vais lire ce livre.").contains("12-r6"), "aller + infinitive")
+        XCTAssertTrue(ids("J'en ai deux.").isSuperset(of: ["16-r3", "16-r4"]))
+        XCTAssertTrue(ids("Je suis professeur.").contains("16-r5"))
+        XCTAssertTrue(ids("Le quatorze juillet.").isSuperset(of: ["17-r1", "17-r2"]))
+        XCTAssertTrue(ids("Nous finissons cette année.").isSuperset(of: ["18-r4", "18-r11"]))
+        XCTAssertTrue(ids("Je viens de le voir.").isSuperset(of: ["18-r7", "18-r8"]))
+        XCTAssertFalse(ids("Nous partons.").contains("18-r11"))
+        XCTAssertTrue(ids("Je comprends très bien.").isSuperset(of: ["19-r7", "19-r11"]))
+        XCTAssertTrue(ids("Elle s'est levée.").isSuperset(of: ["20-r8", "21-r7"]))
+        XCTAssertTrue(ids("Elle est arrivée.").contains("20-r8"))
+        XCTAssertTrue(ids("La montre marche bien.").contains("21-r5"))
+        XCTAssertTrue(ids("Une grande maison.").contains("21-r9"))
+        XCTAssertFalse(ids("Nous sommes partis.").contains("21-r7"))
+        XCTAssertTrue(ids("Il marchait lentement.").isSuperset(of: ["20-r5", "22-r8"]))
+        XCTAssertTrue(ids("Si tu veux, je viendrai.").isSuperset(of: ["23-r1", "23-r2"]))
+        XCTAssertTrue(ids("Elle a de beaux livres.").contains("24-r3"))
+        XCTAssertTrue(ids("Il ouvrit la porte.").contains("25-r2"))
+        XCTAssertFalse(ids("Je dis bonjour.").contains("25-r2"))
     }
 
     func testReferenceAndGlossary() throws {
@@ -120,14 +167,50 @@ final class BundledDataTests: XCTestCase {
         XCTAssertNotNil(glossary.info(of: "voiture")?.translation)
     }
 
+    func testGapsTestTheSameWordInTwoContexts() throws {
+        let book = try ReferenceBook.decode(load("reference.json"))
+        var generator = SeededGenerator(state: 9)
+        for category in book.categories where category.gaps != nil {
+            let quiz = GapFill.questions(from: category, count: 10, using: &generator)
+            XCTAssertEqual(Set(quiz.map { $0.gap.answer.lowercased() }).count, 10)
+            for item in quiz {
+                let second = try XCTUnwrap(item.second)
+                XCTAssertNotEqual(second.src, item.gap.src)
+                XCTAssertEqual(item.options[item.answer], second.answer.lowercased())
+                XCTAssertEqual(Set(item.options).count, 4)
+                XCTAssertTrue(Set(item.options).isDisjoint(with: ["or", "soit", "suivant", "outre"]))
+            }
+        }
+    }
+
     func testEveryLessonWordWithFormsHasAParadigm() throws {
         let lexicon = Lexicon(forms: try load("lexicon.tsv"), lemmas: try load("lemmas.tsv"))
         let grammar = Grammar(lexicon: lexicon)
         XCTAssertEqual(grammar.analyses(of: "buvons").first?.analysis.lemma, "boire")
         XCTAssertEqual(grammar.analyses(of: "petites").first?.analysis.lemma, "petit")
         let boire = try XCTUnwrap(grammar.paradigm(lemma: "boire", as: .verb))
+        var generator = SeededGenerator(state: 7)
+        let quiz = Drill.questions(from: [boire], tense: "Présent", using: &generator)
+        let nous = try XCTUnwrap(quiz.first { $0.solution.cell == 3 })
+        XCTAssertEqual(nous.options[nous.answer], "buvons")
+        XCTAssertTrue(nous.options.contains("buvions"))
+        XCTAssertTrue(nous.options.contains("boirons"))
         XCTAssertEqual(boire.sets.map(\.name), Grammar.tenseNames)
         XCTAssertEqual(boire.sets[0].forms.map(\.marked), ["je boi(s)", "tu boi(s)", "il boi(t)", "nou(s) buv[on](s)", "vou(s) buve(z)", "il(s) boiv(ent)"])
+    }
+
+    func testAgreementCanLeaveTheSpellingUnchanged() throws {
+        let grammar = Grammar(lexicon: Lexicon(forms: try load("lexicon.tsv"), lemmas: try load("lemmas.tsv")))
+        var generator = SeededGenerator(state: 4)
+        let rouge = try XCTUnwrap(grammar.paradigm(lemma: "rouge", as: .adjective))
+        let questions = Drill.questions(from: [rouge], using: &generator)
+        let feminine = try XCTUnwrap(questions.first { $0.solution.cell == 1 })
+        XCTAssertEqual(feminine.options[feminine.answer], "rouge")
+        XCTAssertTrue(feminine.options.contains("rouges"))
+        let maison = try XCTUnwrap(grammar.paradigm(lemma: "maison", as: .noun))
+        let plural = try XCTUnwrap(Drill.questions(from: [maison], using: &generator).first { $0.solution.cell == 1 })
+        XCTAssertEqual(plural.options[plural.answer], "les maisons")
+        XCTAssertTrue(plural.options.contains("les maison"))
     }
 
     func testGenderQuestionsAskOnlyNounsOfOneGender() throws {
@@ -151,7 +234,7 @@ final class BundledDataTests: XCTestCase {
         let pools = [
             ("lesson 1", rules.filter { $0.lesson == 1 }), ("lessons 2–4", rules.filter { (2...4).contains($0.lesson) }),
             ("grammar", rules.filter { $0.kind == "Грамматика" }),
-        ]
+        ] + content.lessons.filter { (16...25).contains($0.id) }.map { ("lesson \($0.id)", $0.rules) }
         for (name, pool) in pools {
             let questions = try content.ruleQuestions(on: pool, reader: reader, examples: examples, count: 8, using: &generator)
             XCTAssertEqual(questions.count, 8, name)
@@ -159,6 +242,9 @@ final class BundledDataTests: XCTestCase {
                 XCTAssertEqual(question.options.count, 4)
                 XCTAssertEqual(Set(question.options.map(\.title)).count, 4, "titles repeat in \(question.options.map(\.title))")
                 let answer = question.options[question.answer]
+                if answer.kind == "Грамматика" {
+                    XCTAssertTrue(question.options.allSatisfy { $0.kind == answer.kind })
+                }
                 XCTAssertTrue(pool.contains(answer), "\(answer.id) is not of \(name)")
                 XCTAssertFalse(question.highlighted.isEmpty, "\(answer.id) has no words to show in «\(question.phrase)»")
                 let found = Set(content.rulesTriggered(by: reader.read(question.phrase), lexicon: reader.lexicon).map(\.rule.title))

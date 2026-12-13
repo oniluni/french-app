@@ -62,11 +62,14 @@ final class ScreensTests: XCTestCase {
 
         let card = app.buttons["card"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let audio = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Прослушать:'")).firstMatch
+        XCTAssertFalse(audio.exists, "the pronunciation label would reveal the word")
         shot("12-card-front")
         card.tap()
         // A grade button reads its interval too: «Хорошо, 1 дн».
         let good = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Хорошо'")).firstMatch
         XCTAssertTrue(good.waitForExistence(timeout: 5))
+        XCTAssertTrue(audio.exists)
         shot("13-card-back")
         good.tap()
         let counter = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "1 / [0-9]+")).firstMatch
@@ -82,11 +85,12 @@ final class ScreensTests: XCTestCase {
         shot("15-practice-forms")
         mixed.tap()
         XCTAssertTrue(app.buttons["option-0"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["drill-translation"].exists, "every lesson word has a translation under the question")
+        XCTAssertFalse(app.staticTexts["drill-translation"].exists, "translation is feedback")
         XCTAssertTrue(app.staticTexts["instruction"].exists, "the question says what to do")
         shot("16-drill-question")
         app.buttons["option-0"].tap()
         XCTAssertTrue(app.staticTexts["Верно"].exists || app.staticTexts["Правильный ответ"].exists, "the verdict is written out")
+        XCTAssertTrue(app.staticTexts["drill-translation"].exists)
         shot("17-drill-answered")
         app.buttons["Закрыть"].tap()
 
@@ -125,10 +129,12 @@ final class ScreensTests: XCTestCase {
         test.tap()
         XCTAssertTrue(app.buttons["option-0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["instruction"].exists, "the grammar test says what to do")
+        XCTAssertFalse(app.staticTexts["grammar-translation"].exists)
         shot("52-grammar-question")
         app.buttons["option-0"].tap()
         XCTAssertTrue(app.staticTexts["Верно"].exists || app.staticTexts["Правильный ответ"].exists,
                       "the grammar answer is explained")
+        XCTAssertTrue(app.staticTexts["grammar-translation"].exists)
         shot("53-grammar-answered")
     }
 
@@ -231,11 +237,13 @@ final class ScreensTests: XCTestCase {
         shot("41-prepositions")
         gaps.tap()
         XCTAssertTrue(app.buttons["option-0"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["gap-sentence"].exists)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "gap-sentence").count, 2)
+        XCTAssertFalse(app.staticTexts["gap-translation"].exists)
         shot("42-gap-question")
         app.buttons["option-0"].tap()
         let verdict = app.staticTexts.matching(NSPredicate(format: "label == 'Верно' OR label BEGINSWITH 'Правильный ответ'")).firstMatch
         XCTAssertTrue(verdict.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["gap-translation"].firstMatch.exists)
         shot("43-gap-answered")
         app.buttons["Закрыть"].tap()
 

@@ -30,6 +30,17 @@ export const plainOf = (marked) => marked.replace(/[()[\]{}]/g, '').replaceAll('
 
 const VOCABULARY_HEAD = ['Слово', 'Произношение', 'Перевод', 'Грамматика'];
 
+// Later lessons leave the part of speech to the table heading. The app groups words by this label.
+function grammarLabel(group, label) {
+  if (group === 'Имена и названия' && /^(?:название|город|остров|населённый пункт|парк|[мж]\.)/.test(label)) {
+    return `имя собственное, ${label}`;
+  }
+  if (['Существительные', 'Дни недели', 'Месяцы и времена года', 'Слова из правил чтения'].includes(group) && /^[мж]\. /.test(label)) {
+    return `существительное, ${label}`;
+  }
+  return label.replace(/^(I{1,3}) группа/, 'глагол $1 группы');
+}
+
 /**
  * «Слова.md» → the new words of the lesson and the remarks under its conjugation tables. The words
  * are the tables under «Словарь урока», one per group; «Повторяющаяся лексика» repeats words of
@@ -51,7 +62,7 @@ export function parseVocabulary(markdown) {
     for (const [fr, ipa, ru, pos] of block.rows) {
       // The word is written bold; «\*haut» escapes the star that marks an aspirated h.
       const written = fr.trim().replace(/^\*\*([\s\S]*)\*\*$/, '$1').replace(/\\(.)/g, '$1');
-      words.push({ fr: written, pos: plainText(pos), ipa: unbracket(ipa), ru: plainText(ru).replace(/^✎\s*/, '') });
+      words.push({ fr: written, pos: grammarLabel(group, plainText(pos)), ipa: unbracket(ipa), ru: plainText(ru).replace(/^✎\s*/, '') });
     }
   }
   if (words.length === 0) throw new Error('no words under «Словарь урока»');
@@ -137,8 +148,8 @@ function patternFor(spelling, reading) {
   if (/^Сцепление/.test(spelling)) return { kind: 'tie' };
   if (/^носовой гласный при связывании/.test(spelling)) return { kind: 'nasal-link' };
   if (/^носовой гласный/.test(reading)) return { kind: 'nasal' };
-  const said = /^(?:обычно |всегда )?\[([^\]]+)\]$/.exec(reading);
-  if (said && (found = /^(\p{L}{1,3})(?: перед гласн\p{L}*)?$/u.exec(spelling))) {
+  const said = /^(?:обычно |всегда )?\[([^\]]+)\](?:;|$)/.exec(reading);
+  if (said && (found = /^(\p{L}{1,3})(?: перед гласн\p{L}*(?: в этих словах)?| в ряде книжных слов)?$/u.exec(spelling))) {
     return { kind: 'sound', letters: found[1], sound: sound(said[1]) };
   }
   if ((found = /^(\p{L}) (?:на конце|в окончании)/u.exec(spelling))) {
@@ -186,7 +197,15 @@ const PLACEHOLDER = /^(qch|qn|qqn|qqch)[,.]?$/;
 function markPhrase(fr, ipa, endsWith) {
   const words = fr.split(/\s+/).filter(Boolean);
   const aligned = align(words, ipa, endsWith);
-  if (!aligned || aligned.some((item, i) => item.marked === null && !PLACEHOLDER.test(words[i]))) return null;
+  if (!aligned) return null;
+  // Partial transcriptions can silence entire words or assign the preceding sound to «qn».
+  for (const [i, item] of aligned.entries()) {
+    if (PLACEHOLDER.test(words[i])) {
+      if (item.ipa) return null;
+      continue;
+    }
+    if (item.marked === null || /^\((?!h\))/i.test(item.marked)) return null;
+  }
   return joinMarked(aligned.map((item, i) => ({ ...item, marked: item.marked ?? words[i] })));
 }
 

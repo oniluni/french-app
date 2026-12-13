@@ -76,11 +76,11 @@ private struct WordsPractice: View {
         SectionHeader(title: "Новый набор")
         LessonRangeCard(range: $range) { range in
             let words = library.content.entries(in: range).cardEntries.count
-            return "\(plural(words, "слово", "слова", "слов")) · все в сессии"
+            return plural(words, "слово", "слова", "слов")
         } start: { range in
             start(store.saveSet(first: range.lowerBound, last: range.upperBound))
         }
-        Footer(text: "Карточка показывает слово: вспомните перевод и произношение, откройте ответ и оцените себя. Набор сохранится в «Моих наборах».")
+        Footer(text: "Вспомните перевод, произношение и артикль существительного. Откройте ответ и оцените себя. Набор сохранится в «Моих наборах».")
 
         if !library.wordThemes.themes.isEmpty {
             SectionHeader(title: "Темы", trailing: "\(library.wordThemes.themes.count)")
@@ -342,7 +342,7 @@ private struct FormsPractice: View {
             }
         }
         .panel()
-        Footer(text: "Дано местоимение, например nous…: выберите форму глагола, которая к нему подходит.")
+        Footer(text: "Выберите форму глагола для указанного лица и времени. Сравните и основу, и окончание.")
 
         SectionHeader(title: "Род и число")
         Card {

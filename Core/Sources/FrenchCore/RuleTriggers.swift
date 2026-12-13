@@ -55,12 +55,15 @@ public indirect enum RuleTrigger: Decodable, Hashable, Sendable {
 /// must hold for one and the same reading of it.
 public struct WordPredicate: Decodable, Hashable, Sendable {
     public let words: [String]?
+    public let suffix: String?
     public let lemma: [String]?
     public let pos: [String]?
     /// Prefixes of verb tags: "ind:pre:2s", "imp:pre".
     public let tags: [String]?
+    /// Omit ambiguous forms such as «je dis» when looking for passé simple.
+    public let excludingTags: [String]?
     public let number: String?
-    /// 1 or 3; aller counts as III group, as the textbook has it.
+    /// 1, 2 or 3; aller counts as III group, as the textbook has it.
     public let group: Int?
     /// The first word of the phrase, a leading ne/n' aside.
     public let first: Bool?
@@ -149,17 +152,25 @@ public struct PhraseFacts {
         for index in tokens.indices {
             let token = tokens[index]
             let previous = index > 0 ? tokens[index - 1] : nil
-            let nextCanBeVerb = index + 1 < tokens.count && tokens[index + 1].analyses.contains(where: isVerb)
+            let next = index + 1 < tokens.count ? tokens[index + 1].analyses : []
+            let nextCanBeVerb = next.contains(where: isVerb)
+            let beforeInfinitive = next.contains { $0.tags.contains("inf") }
             let afterSubject = previous.map { subjects.contains($0.text) || ($0.reading?.pos == "PRO:per" && objectPronouns.contains($0.text)) } ?? false
             let afterDeterminer = previous?.reading.map { ["ART:def", "ART:ind", "ADJ:pos", "ADJ:dem", "ADJ:num", "ADJ:int", "ADJ:ind"].contains($0.pos) } ?? false
             var reading = token.analyses.first
-            if objectPronouns.contains(token.text), nextCanBeVerb, afterSubject || previous == nil || token.text == "y" || token.text == "en",
+            if objectPronouns.contains(token.text), nextCanBeVerb, afterSubject || beforeInfinitive || token.text == "y" || token.text == "en",
                let pronoun = token.analyses.first(where: { $0.pos == "PRO:per" }) {
                 reading = pronoun
+            } else if previous?.text == "je", token.text == "suis", !next.contains(where: { $0.pos.hasPrefix("ART:") }),
+                      let etre = token.analyses.first(where: { $0.lemma == "être" }) {
+                reading = etre
+            } else if let auxiliary = previous?.reading, ["avoir", "être"].contains(auxiliary.lemma),
+                      let participle = token.analyses.first(where: { $0.tags.contains("par:pas") }) {
+                reading = participle
             } else if afterSubject, let verb = token.analyses.first(where: isVerb) {
                 reading = verb
-            } else if afterDeterminer, let noun = token.analyses.first(where: { $0.pos == "NOM" }) ?? token.analyses.first(where: { $0.pos == "ADJ" }) {
-                reading = noun
+            } else if afterDeterminer, let nominal = token.analyses.first(where: { $0.pos == "NOM" || $0.pos == "ADJ" }) {
+                reading = nominal
             } else if !objectPronouns.contains(token.text) || !nextCanBeVerb, let other = token.analyses.first(where: { $0.pos != "PRO:per" }),
                       token.analyses.first?.pos == "PRO:per", ["le", "la", "les", "l'"].contains(token.text) {
                 // "la table": an article, the pronoun reading needs a verb after it.
@@ -292,22 +303,24 @@ extension WordPredicate {
     func holds(at index: Int, in facts: inout PhraseFacts) -> Bool {
         let token = facts.tokens[index]
         if let words, !words.contains(token.text) { return false }
+        if let suffix, !token.text.hasSuffix(suffix) { return false }
         if first == true {
             let leading = facts.tokens.firstIndex { $0.text != "ne" && $0.text != "n'" }
             guard leading == index else { return false }
         }
         if afterPunctuation == true, !token.afterPunctuation { return false }
-        guard lemma != nil || pos != nil || tags != nil || number != nil || group != nil else { return true }
+        guard lemma != nil || pos != nil || tags != nil || excludingTags != nil || number != nil || group != nil else { return true }
         for analysis in [token.reading].compactMap({ $0 }) {
             if let lemma, !lemma.contains(analysis.lemma.lowercased()) { continue }
             if let pos, !pos.contains(analysis.pos) { continue }
             if let tags, !analysis.tags.contains(where: { tag in tags.contains { tag.hasPrefix($0) } }) { continue }
+            if let excludingTags, analysis.tags.contains(where: { tag in excludingTags.contains { tag.hasPrefix($0) } }) { continue }
             if let number, analysis.number != number { continue }
             if let group {
                 guard analysis.pos == "VER" else { continue }
                 let lemma = analysis.lemma.lowercased()
                 let named = facts.group(of: lemma)
-                let isWanted = group == 1 ? named == "1-я группа" : named == "3-я группа" || lemma == "aller"
+                let isWanted = named == "\(group)-я группа" || (group == 3 && lemma == "aller")
                 if !isWanted { continue }
             }
             return true

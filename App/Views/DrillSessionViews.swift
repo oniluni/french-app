@@ -26,9 +26,9 @@ struct DrillSessionView: View {
                 let question = questions[progress.index]
                 ChoiceGrid(options: question.options, answer: question.answer, chosen: $progress.chosen)
                 NextButton(isEnabled: progress.chosen != nil) {
-                    progress.next(answer: question.answer) {
+                    progress.next(answer: question.answer) { chosen in
                         Mistake(marked: question.solution.marked, plain: question.solution.plain, ipa: question.solution.ipa,
-                                answered: progress.chosen.map { question.options[$0] } ?? "")
+                                answered: question.options[chosen])
                     }
                 }
             }
@@ -54,23 +54,14 @@ struct DrillSessionView: View {
         VStack(spacing: 0) {
             Instruction(text: question.instruction).padding(.bottom, 16)
             QuestionCard {
-                HStack(spacing: 8) {
-                    Chip(text: question.lemma).environment(\.locale, Locale(identifier: "fr"))
-                    Chip(text: question.task)
-                }
+                Chip(text: question.task)
                 if let chosen = progress.chosen {
                     MarkedText(marked: question.solution.marked, size: 40, weight: .semibold)
                     IPAText(ipa: question.solution.ipa, size: 17)
                     translationText(question)
                     Verdict(isRight: chosen == question.answer, answer: chosen == question.answer ? nil : question.options[question.answer])
                 } else {
-                    if question.wordClass == .verb {
-                        Text("\(Text(AttributedString(marked: question.prompt, size: 40, weight: .semibold))) \(Text(blank(width: 10)).font(Theme.sans(40, .semibold)))")
-                            .environment(\.locale, Locale(identifier: "fr"))
-                    } else {
-                        MarkedText(marked: nil, plain: question.prompt, size: 40, weight: .semibold)
-                    }
-                    translationText(question)
+                    MarkedText(marked: nil, plain: question.lemma, size: 40, weight: .semibold)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -95,7 +86,7 @@ struct GapRequest: Identifiable {
     let questions: [GapQuestion]
 }
 
-/// «Вставь слово»: a sentence with one preposition or conjunction taken out, and four to choose from.
+/// «Вставь слово»: find the preposition or conjunction that fits both contexts.
 struct GapSessionView: View {
     let request: GapRequest
 
@@ -120,9 +111,9 @@ struct GapSessionView: View {
                 let question = questions[progress.index]
                 ChoiceGrid(options: question.options, answer: question.answer, chosen: $progress.chosen)
                 NextButton(isEnabled: progress.chosen != nil) {
-                    progress.next(answer: question.answer) {
+                    progress.next(answer: question.answer) { chosen in
                         Mistake(marked: marks(question.gap.answer), plain: question.gap.answer,
-                                answered: progress.chosen.map { question.options[$0] } ?? "")
+                                answered: question.options[chosen])
                     }
                 }
             }
@@ -137,21 +128,39 @@ struct GapSessionView: View {
     private func question(_ question: GapQuestion) -> some View {
         let gap = question.gap
         return VStack(spacing: 0) {
-            Instruction(text: "Вставьте пропущенное слово").padding(.bottom, 16)
+            Instruction(text: question.second == nil ? "Вставьте пропущенное слово" : "Какое слово подходит в оба пропуска?")
+                .padding(.bottom, 16)
             QuestionCard {
-                Text(sentence(gap))
-                    .lineSpacing(10)
-                    .environment(\.locale, Locale(identifier: "fr"))
-                    .accessibilityIdentifier("gap-sentence")
-                Text(gap.ru).foregroundStyle(Theme.t2)
-                if let chosen = progress.chosen {
-                    Verdict(isRight: chosen == question.answer, answer: chosen == question.answer ? nil : gap.answer)
-                    if let meaning = library.translation(of: gap.answer) {
-                        Text("\(gap.answer) — \(meaning)").font(Theme.subhead).foregroundStyle(Theme.t2)
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if let chosen = progress.chosen {
+                            Verdict(isRight: chosen == question.answer, answer: chosen == question.answer ? nil : gap.answer)
+                        }
+                        context(gap)
+                        if let second = question.second {
+                            Divider()
+                            context(second)
+                        }
+                        if progress.chosen != nil, let meaning = library.translation(of: gap.answer) {
+                            Text("\(gap.answer) — \(meaning)").font(Theme.subhead).foregroundStyle(Theme.t2)
+                        }
                     }
-                    SpeakButton(text: gap.before + gap.answer + gap.after).padding(.top, 4)
+                    .frame(maxWidth: .infinity)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(.center)
             }
+        }
+    }
+
+    @ViewBuilder private func context(_ gap: Gap) -> some View {
+        Text(sentence(gap))
+            .lineSpacing(6)
+            .environment(\.locale, Locale(identifier: "fr"))
+            .accessibilityIdentifier("gap-sentence")
+        if progress.chosen != nil {
+            Text(gap.ru).foregroundStyle(Theme.t2).accessibilityIdentifier("gap-translation")
+            SpeakButton(text: gap.before + gap.answer + gap.after)
         }
     }
 
@@ -159,16 +168,16 @@ struct GapSessionView: View {
     private func sentence(_ gap: Gap) -> AttributedString {
         var before = AttributedString(gap.before)
         var after = AttributedString(gap.after)
-        before.swiftUI.font = Theme.sans(28, .medium, relativeTo: .title)
-        after.swiftUI.font = Theme.sans(28, .medium, relativeTo: .title)
+        before.swiftUI.font = Theme.sans(23, .medium, relativeTo: .title2)
+        after.swiftUI.font = Theme.sans(23, .medium, relativeTo: .title2)
         var middle: AttributedString
         if progress.chosen == nil {
-            middle = blank(width: 9)
-            middle.swiftUI.font = Theme.sans(28, .medium, relativeTo: .title)
+            middle = blank(width: 6)
+            middle.swiftUI.font = Theme.sans(23, .medium, relativeTo: .title2)
         } else {
             middle = marks(gap.answer).map { AttributedString(marked: $0, size: 28, weight: .semibold) } ?? AttributedString(gap.answer)
             middle.swiftUI.foregroundColor = Theme.acc
-            if marks(gap.answer) == nil { middle.swiftUI.font = Theme.sans(28, .semibold, relativeTo: .title) }
+            if marks(gap.answer) == nil { middle.swiftUI.font = Theme.sans(23, .semibold, relativeTo: .title2) }
         }
         return before + middle + after
     }
