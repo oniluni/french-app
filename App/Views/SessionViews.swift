@@ -379,7 +379,7 @@ struct QuizProgress {
     mutating func next(answer: Int, mistake: (Int) -> Mistake) {
         guard let chosen else { return }
         if chosen != answer { mistakes.append(mistake(chosen)) }
-        chosen = nil
+        self.chosen = nil
         index += 1
     }
 }
