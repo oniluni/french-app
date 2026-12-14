@@ -33,7 +33,7 @@ struct DictionaryView: View {
         }
 
         Screen {
-            VStack(spacing: 0) {
+            LazyVStack(spacing: 0) {
                 NavSegments(options: Part.allCases.map { (value: $0, title: $0.rawValue) },
                             selection: $part)
                     .padding(.horizontal, 4)
@@ -100,7 +100,7 @@ struct DictionaryView: View {
                            : "В уроке \(lesson ?? 0) нет «\(wanted)». Выберите «Все уроки», чтобы искать везде.")
                 .padding(.top, 40)
         }
-        ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+        ForEach(groups, id: \.lesson.id) { group in
             SectionHeader(title: "Урок \(group.lesson.id)", trailing: "\(group.entries.count)")
             Card {
                 ForEach(group.entries) { entry in
