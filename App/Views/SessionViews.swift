@@ -142,6 +142,7 @@ struct CardSessionView: View {
     @State private var queue: [Entry] = []
     @State private var total = 0
     @State private var isFlipped = false
+    @GestureState private var drag: CGSize = .zero
     @State private var counts: [Grade: Int] = [:]
     /// Which way round each card is when the session mixes both directions.
     @State private var mixedDirections: [String: CardDirection] = [:]
@@ -194,9 +195,18 @@ struct CardSessionView: View {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) { isFlipped = true }
     }
 
+    // Keep vertical scrolling and short drags from changing the review schedule.
+    private static func swipe(_ translation: CGSize) -> (offset: CGFloat, grade: Grade?) {
+        let x = translation.width
+        guard abs(x) > 1.5 * abs(translation.height) else { return (0, nil) }
+        guard abs(x) >= 80 else { return (x, nil) }
+        return (x, x < 0 ? .again : .good)
+    }
+
     @ViewBuilder private func card(_ entry: Entry) -> some View {
         if isFlipped {
             let status = store.status(of: entry)
+            let offset = reduceMotion ? 0 : Self.swipe(drag).offset
             QuestionCard {
                 ScrollView {
                     VStack(spacing: 10) { back(entry) }
@@ -205,11 +215,24 @@ struct CardSessionView: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .defaultScrollAnchor(.center)
+                .accessibilityIdentifier("card-answer")
             }
             .overlay(alignment: .topLeading) { Chip(text: status.label, tone: status.tone).padding(20) }
             .overlay(alignment: .topTrailing) {
                 SpeakButton(text: entry.word.m ?? entry.word.fr, kind: .glass).padding(16)
             }
+            .contentShape(Rectangle())
+            .rotationEffect(.degrees(Double(offset) / 30))
+            .offset(x: offset)
+            .animation(offset == 0 && !reduceMotion ? .spring(response: 0.25, dampingFraction: 0.85) : nil, value: offset)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 16, coordinateSpace: .global)
+                    .updating($drag) { value, state, _ in state = value.translation }
+                    .onEnded { value in
+                        guard let rating = Self.swipe(value.translation).grade else { return }
+                        withAnimation(.easeOut(duration: 0.15)) { grade(entry, rating) }
+                    }
+            )
         } else {
             Button(action: flip) {
                 QuestionCard {
@@ -259,7 +282,8 @@ struct CardSessionView: View {
 
     private func gradeButtons(_ entry: Entry) -> some View {
         VStack(spacing: 10) {
-            Text("Насколько легко вспомнили?").font(Theme.footnote).foregroundStyle(Theme.t2)
+            Text("Смахните влево — «Снова», вправо — «Хорошо»")
+                .font(Theme.footnote).foregroundStyle(Theme.t2).multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 ForEach(CardSessionView.grades, id: \.grade) { item in
                     let delay = Scheduler.delay(store.data.cards[entry.id], grade: item.grade, now: .now).shortDelay
@@ -273,6 +297,11 @@ struct CardSessionView: View {
                         .foregroundStyle(item.color)
                         .frame(maxWidth: .infinity, minHeight: 62)
                         .background(item.fill, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay {
+                            if Self.swipe(drag).grade == item.grade {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(item.color, lineWidth: 2)
+                            }
+                        }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(item.label), \(delay)")
@@ -283,6 +312,7 @@ struct CardSessionView: View {
     }
 
     private func grade(_ entry: Entry, _ grade: Grade) {
+        guard isFlipped, queue.first?.id == entry.id else { return }
         store.grade(entry, grade)
         counts[grade, default: 0] += 1
         if !graded.contains(entry) { graded.append(entry) }

@@ -129,6 +129,8 @@ A bottom sheet per lesson text and per rule.
 - Tap the card or «Показать ответ» to reveal the marked word, IPA, audio and full translation.
 - The three grades «Снова», «Трудно» and «Хорошо» each show the next interval.
   «Снова» puts the card back at the end of the queue.
+- On the answer side, swipe left for «Снова» or right for «Хорошо». The matching button
+  highlights before release. Short drags and vertical scrolling keep the answer open.
 - A session holds every card of the set, shuffled once when it starts. There is no per-session
   cap. Proper names (people, cities, countries) and articles on their own are not cards.
 - End screen: counts per grade, when the next review is, «Готово».

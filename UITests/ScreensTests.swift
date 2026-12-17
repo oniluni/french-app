@@ -74,6 +74,23 @@ final class ScreensTests: XCTestCase {
         good.tap()
         let counter = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "1 / [0-9]+")).firstMatch
         XCTAssertTrue(counter.waitForExistence(timeout: 5), "one card is done")
+
+        let answer = app.scrollViews["card-answer"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        answer.swipeUp()
+        XCTAssertTrue(good.exists, "vertical scrolling must leave the answer open")
+        answer.swipeLeft()
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(counter.exists, "swiping left returns the card to the queue")
+
+        card.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 5))
+        answer.swipeRight()
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let twoDone = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "2 / [0-9]+")).firstMatch
+        XCTAssertTrue(twoDone.waitForExistence(timeout: 5), "swiping right completes exactly one card")
         app.buttons["Закрыть"].tap()
 
         XCTAssertTrue(app.staticTexts["Уроки 5–6"].waitForExistence(timeout: 5), "the range is saved as a set")
